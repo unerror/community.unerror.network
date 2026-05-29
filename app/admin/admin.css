@@ -1,0 +1,72 @@
+/* Admin-only CSS — tokens and component styles shared across the admin console */
+
+[data-theme="modern"] {
+  --warn:        #ca8a04;
+  --warn-soft:   color-mix(in oklab, #ca8a04 18%, var(--bg-paper));
+  --danger-soft: color-mix(in oklab, var(--danger) 16%, var(--bg-paper));
+}
+[data-theme="dark"] {
+  --warn:        #facc15;
+  --warn-soft:   color-mix(in oklab, #facc15 14%, var(--bg-paper));
+  --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--bg-paper));
+}
+[data-theme="retro"] {
+  --warn:        #808000;
+  --warn-soft:   #c8c8a0;
+  --danger-soft: #d8b8b8;
+}
+[data-theme="crt"] {
+  --warn:        #ffb84d;
+  --warn-soft:   rgba(255,184,77,0.14);
+  --danger-soft: rgba(255,92,135,0.14);
+}
+
+.adtbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.adtbl thead th {
+  text-align: left; font-size: 10.5px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-3);
+  padding: 8px 12px; background: var(--bg-sunken);
+  border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 1;
+  font-family: var(--font-mono);
+}
+.adtbl tbody td {
+  padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: middle;
+}
+.adtbl tbody tr:hover td { background: var(--bg-sunken); }
+.adtbl tbody tr:last-child td { border-bottom: 0; }
+
+.ad-input {
+  height: 30px; padding: 0 10px;
+  background: var(--bg-paper); border: 1px solid var(--rule-strong);
+  border-radius: var(--r-sm); color: var(--ink);
+  font-family: var(--font-ui); font-size: 13px; outline: none;
+  transition: border-color 100ms ease;
+}
+.ad-input:focus { border-color: var(--ink-2); }
+.ad-input.mono { font-family: var(--font-mono); }
+textarea.ad-input { height: auto; padding: 8px 10px; line-height: 1.55; }
+
+.ad-check {
+  appearance: none; width: 14px; height: 14px;
+  border: 1px solid var(--rule-strong); border-radius: 3px;
+  background: var(--bg-paper); display: inline-block; vertical-align: middle;
+  cursor: default; flex: none;
+}
+.ad-check:checked {
+  background: var(--ink); border-color: var(--ink);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23faf8f3' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M3 8l3 3 7-7'/></svg>");
+  background-size: 80%; background-position: center; background-repeat: no-repeat;
+}
+
+.admin-prod-full { display: inline; }
+.admin-prod-short { display: none; }
+@media (max-width: 1180px) {
+  .admin-prod-full { display: none; }
+  .admin-prod-short { display: inline; }
+}
+@media (max-width: 1000px) {
+  .admin-bc { display: none !important; }
+}
+@media (max-width: 820px) {
+  .admin-user > div { display: none; }
+}
