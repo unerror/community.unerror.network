@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# STAGING overlay — THIN STUB. Not ready to apply until a cloud target is
+# chosen (docs/06-infrastructure.md, roadmap M0 open items). To finish:
+#   - set the real homeserver server_name + hostnames (patches below)
+#   - remove the in-cluster Postgres; point DATABASE_URL at managed Postgres
+#   - set ingressClassName + TLS (cert-manager) + WS read-timeout annotation
+#   - wire the External Secrets SecretStore (external-secrets.yaml)
+#   - set real image refs (CI sets these via `kustomize edit set image`)
+# Staging MUST use its own homeserver name on a distinct domain — federation
+# binds to the server name; never share a homeserver between environments.
+
+namespace: unerror
+
+resources:
+  - ../../base
+  - external-secrets.yaml
+
+patches:
+  # Continuwuity config for staging: real server_name + federation ON.
+  # The server_name here is a placeholder — pick the staging homeserver domain
+  # (roadmap M0 open item #7) before applying.
+  - target:
+      kind: ConfigMap
+      name: continuwuity-config
+    path: patch-continuwuity-toml.yaml

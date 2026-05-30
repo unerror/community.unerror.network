@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# PRODUCTION overlay — THIN STUB. Not ready to apply until a cloud target is
+# chosen. Same fill-in checklist as staging (see ../staging/README.md), plus:
+#   - web replicas 2+ (patch below)
+#   - managed Postgres with PITR; in-cluster Postgres removed
+#   - PodDisruptionBudget on Continuwuity; sized RocksDB resources
+#   - real hostnames: community.unerror.com / api.unerror.com / unerror.dev
+
+namespace: unerror
+
+resources:
+  - ../../base
+  - external-secrets.yaml
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: continuwuity-config
+    path: patch-continuwuity-toml.yaml
+  # Production runs 2+ web replicas (stateless Next.js). api stays 1 (in-process
+  # WS hub — locked until a fan-out bus exists, docs/03-api.md, docs/06).
+  - target:
+      kind: Deployment
+      name: web
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 2

@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: unerror
+spec:
+  # LOCKED at 1 for v1: the WebSocket hub is in-process (docs/03-api.md,
+  # docs/05-backend.md). Horizontal scale needs a fan-out bus (v2). Do not bump
+  # this without that bus, or WS deltas won't reach connections on other replicas.
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/part-of: unerror
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        # distroless :nonroot ships a NAMED user; k8s can't verify non-root from
+        # a name. Pin the numeric UID (distroless nonroot = 65532) so the
+        # runAsNonRoot guard passes.
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          # Overlays set the real image + tag (local uses the Tilt-built ref).
+          image: unerror/api
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LISTEN_ADDR
+              value: ":8080"
+            - name: LOG_LEVEL
+              value: "info"
+            # M1 wires DATABASE_URL, CONTINUWUITY_URL, APPSERVICE_*, OIDC_*,
+            # SESSION_ENC_KEY here from Secrets (docs/05-backend.md config block).
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/part-of: unerror
+spec:
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

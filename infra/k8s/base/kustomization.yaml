@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Base layer: environment-agnostic resource shapes. Overlays
+# (local/staging/production) set namespace, images, replicas, real hostnames,
+# secrets, and the Continuwuity config. Do not put env-specific values here.
+
+# All resources land in the unerror namespace. Overlays may override.
+namespace: unerror
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - continuwuity.yaml
+  - well-known.yaml
+  - migrate-job.yaml
+  - api.yaml
+  - web.yaml
+  - ingress.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: unerror
+    includeSelectors: false
+
+# continuwuity.toml -> continuwuity-config ConfigMap. The name-suffix hash means
+# editing the toml produces a new ConfigMap name, which rolls the StatefulSet.
+configMapGenerator:
+  - name: continuwuity-config
+    files:
+      - continuwuity.toml

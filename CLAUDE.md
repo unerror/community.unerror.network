@@ -1,6 +1,6 @@
 # Unerror — agent notes
 
-User-facing project description, pitch, and high-level architecture overview live in `README.md`. This file is the working reference for the coding agent: conventions to follow, decisions already made (and *why*), schemas, and open questions.
+User-facing project description, pitch, and high-level architecture overview live in `README.md`. This file is the working reference for the coding agent: conventions to follow, decisions already made (and _why_), schemas, and open questions.
 
 ## Stack — locked
 
@@ -14,12 +14,12 @@ User-facing project description, pitch, and high-level architecture overview liv
 ## Architecture — locked
 
 - **Backend-mediated, always.** Next.js → Go → Continuwuity. The browser never imports matrix-js-sdk, never holds a Matrix token. Next.js server actions either call Go or do nothing — they're not a second backend.
-- **Appservice sync (primary).** The Go backend is a Matrix appservice registered against Continuwuity; one push stream covers everything in our namespace, independent of user count. Per-user state (read markers, unread counts, mentions) is *computed* from `(shared event stream) + (per-user position in our DB)`, not synced.
+- **Appservice sync (primary).** The Go backend is a Matrix appservice registered against Continuwuity; one push stream covers everything in our namespace, independent of user count. Per-user state (read markers, unread counts, mentions) is _computed_ from `(shared event stream) + (per-user position in our DB)`, not synced. _Registration mechanism:_ Continuwuity is Conduit-lineage — it does **not** load appservices from a file/config key (that's the Synapse model). Registration is delivered at runtime via the `@conduit:unerror.dev` admin-room command `!admin appservices register`; the backend does this programmatically in M1. See `docs/04-matrix-integration.md` and `infra/continuwuity/README.md`.
 - **Lazy per-user `/sync` (escape hatch only).** For rooms the appservice isn't in (DMs, private federated rooms a user joined elsewhere): backend starts a `/sync` only while a WebSocket is active, tears it down after idle. Load is O(active users), not O(registered users).
 - **Live updates** reach the browser via WebSocket from Go. Design frontend around a single subscription primitive — not per-view polling.
 - **Postgres = verbatim events + projected forum view.** Every ingested event stored raw (audit trail + re-projection escape hatch); separate projection tables (boards, threads, posts, memberships, read positions) power API reads.
 - **Federation: allowlist-with-discovery.** Unknown peers referenced by users surface as proposals in admin; admin promotes before S2S traffic flows.
-- **Room-per-thread, not MSC3440 threads.** Each forum thread is its own Matrix room nested in a board space. *Why:* locks, pins, archival, per-thread mod actions map to room-level Matrix primitives (power levels, room state, ACLs) we get for free.
+- **Room-per-thread, not MSC3440 threads.** Each forum thread is its own Matrix room nested in a board space. _Why:_ locks, pins, archival, per-thread mod actions map to room-level Matrix primitives (power levels, room state, ACLs) we get for free.
 - **E2EE caveat.** Backend-mediated + E2EE means the backend custodies keys. Public boards stay unencrypted (search/indexability); private rooms get wire + at-rest encryption. **UI must say "encrypted," not "E2EE"** — be accurate about what the backend can see.
 - **No Matrix calls from Next.js.** Anything needing server credentials (admin API, appservice tokens, DB) belongs in the Go backend.
 
@@ -29,13 +29,17 @@ Monorepo, organized by tier:
 
 ```
 apps/
-  web/        Next.js app (currently lives at repo root; moves to apps/web
-              when the backend lands)
-  api/        Go backend (planned)
-infra/        Continuwuity config, compose/k8s manifests, migrations (planned)
+  web/        Next.js app (moved here from repo root in M0). Dockerfile has a
+              `dev` stage (Tilt live-reload) and a `runner` stage (standalone prod).
+  api/        Go backend. M0: stdlib /healthz + /readyz stub only; the real
+              chi/pgx/projection backend lands in M1 (see docs/05-backend.md).
+infra/        Continuwuity config + Kustomize k8s manifests (base + local/staging/
+              production overlays). See docs/06-infrastructure.md.
+Tiltfile      Repo-root dev loop: builds web+api, applies the local overlay,
+              live-updates both on OrbStack's built-in Kubernetes.
 ```
 
-Update this section *and* `jsconfig.json` path aliases when the layout actually changes.
+Update this section _and_ `apps/web/jsconfig.json` path aliases when the layout actually changes.
 
 ## Frontend conventions
 
@@ -99,12 +103,31 @@ All custom keys reverse-DNS prefixed: `dev.unerror.*`. Each event/state has one 
   "dev.unerror.post": {
     "version": 1,
     "blocks": [
-      { "type": "p",      "text": "Markdown paragraph; inline bold/italic/links/mentions/inline-code are MD." },
-      { "type": "code",   "lang": "c", "text": "..." },
-      { "type": "quote",  "event_id": "$abc:unerror.dev", "text": "the quoted passage" },
-      { "type": "link",   "href": "https://...", "label": "..." },
-      { "type": "image",  "mxc": "mxc://unerror.dev/...", "alt": "...", "w": 1024, "h": 768 },
-      { "type": "attach", "mxc": "mxc://unerror.dev/...", "label": "file.png", "size": 248000, "mime": "image/png" }
+      {
+        "type": "p",
+        "text": "Markdown paragraph; inline bold/italic/links/mentions/inline-code are MD."
+      },
+      { "type": "code", "lang": "c", "text": "..." },
+      {
+        "type": "quote",
+        "event_id": "$abc:unerror.dev",
+        "text": "the quoted passage"
+      },
+      { "type": "link", "href": "https://...", "label": "..." },
+      {
+        "type": "image",
+        "mxc": "mxc://unerror.dev/...",
+        "alt": "...",
+        "w": 1024,
+        "h": 768
+      },
+      {
+        "type": "attach",
+        "mxc": "mxc://unerror.dev/...",
+        "label": "file.png",
+        "size": 248000,
+        "mime": "image/png"
+      }
     ]
   },
   "m.mentions": { "user_ids": ["@kettle:unerror.dev"] },
@@ -138,7 +161,12 @@ Key invariants:
 
 ```json
 // state event: dev.unerror.archived (state_key: "")
-{ "version": 1, "archived": true, "reason": "resolved", "by": "@mod:unerror.dev" }
+{
+  "version": 1,
+  "archived": true,
+  "reason": "resolved",
+  "by": "@mod:unerror.dev"
+}
 ```
 
 Reused standard Matrix state on the thread room:
@@ -148,19 +176,27 @@ Reused standard Matrix state on the thread room:
 - **Parent board** → `m.space.parent`
 - **In-thread pinned messages** → `m.room.pinned_events`
 - **Lock** → bump `events.m.room.message` in `m.room.power_levels` to mod-only. No custom event needed.
-- **Archive** → `dev.unerror.archived` (above). *Not* `m.room.tombstone` — tombstone semantics mean "go to the successor room," which is wrong here.
+- **Archive** → `dev.unerror.archived` (above). _Not_ `m.room.tombstone` — tombstone semantics mean "go to the successor room," which is wrong here.
 
 ### Board state (state events on the board space)
 
 ```json
 // state event: dev.unerror.board (state_key: "")
-{ "version": 1, "slug": "hardware-tinkering", "accent": "#34d058",
-  "description": "Soldering irons hot, FETs blown, oscilloscopes humming.", "hot": true }
+{
+  "version": 1,
+  "slug": "hardware-tinkering",
+  "accent": "#34d058",
+  "description": "Soldering irons hot, FETs blown, oscilloscopes humming.",
+  "hot": true
+}
 ```
 
 ```json
 // state event: dev.unerror.board.pins (state_key: "")
-{ "version": 1, "thread_room_ids": ["!opabc:unerror.dev", "!opdef:unerror.dev"] }
+{
+  "version": 1,
+  "thread_room_ids": ["!opabc:unerror.dev", "!opdef:unerror.dev"]
+}
 ```
 
 Pinned-threads-in-a-board has to be custom — Matrix has no notion of "pinned child spaces."
