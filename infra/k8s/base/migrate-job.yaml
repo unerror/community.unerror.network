@@ -1,0 +1,36 @@
+# Schema migration Job.
+#
+# M0 placeholder: no SQL exists yet (migrations land in M1, docs/05-backend.md).
+# This runs a no-op so the deploy ordering (migrate -> api -> web) is real and
+# CI/Tilt exercise it. In M1 the image becomes the api image (or a dedicated
+# migrate image) running `migrate up` against DATABASE_URL, and a Helm/Argo
+# pre-sync hook gates the api rollout on its success (docs/06-infrastructure.md).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels:
+    app.kubernetes.io/name: migrate
+    app.kubernetes.io/part-of: unerror
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: migrate
+        app.kubernetes.io/part-of: unerror
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - 'echo "[migrate] M0 placeholder — no migrations yet; real runner lands in M1"'
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi

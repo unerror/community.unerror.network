@@ -1,0 +1,51 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# LOCAL overlay — OrbStack's built-in Kubernetes, driven by Tilt.
+# Uses the base as-is (base already carries unerror.localhost hostnames,
+# single replicas, and the in-cluster Postgres), and layers on DEV-ONLY secrets.
+
+namespace: unerror
+
+resources:
+  - ../../base
+
+# Local builds the web Dockerfile `dev` stage (next dev as root, for HMR), which
+# can't satisfy the base's prod-oriented runAsNonRoot (that's for the `runner`
+# stage staging/prod use). Relax it for local web only; base stays prod-correct.
+patches:
+  - target:
+      kind: Deployment
+      name: web
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: web
+      spec:
+        template:
+          spec:
+            securityContext:
+              runAsNonRoot: false
+
+# DEV-ONLY secrets, generated into ./secrets/*.env by gen-secrets.sh (which the
+# Tiltfile runs before applying). Those files are gitignored and contain random
+# throwaway values — safe ONLY because the local homeserver is throwaway and
+# federation is OFF. This generator path is LOCAL ONLY; staging/production use
+# External Secrets (see those overlays). Never put real secrets here.
+#
+# disableNameSuffixHash keeps names stable (postgres-credentials, etc.) so the
+# M1 api can reference them by a fixed name and Tilt debugging is predictable.
+generatorOptions:
+  disableNameSuffixHash: true
+
+secretGenerator:
+  - name: postgres-credentials
+    envs:
+      - secrets/postgres.env
+  - name: appservice-tokens
+    envs:
+      - secrets/appservice.env
+  - name: session-key
+    envs:
+      - secrets/session.env

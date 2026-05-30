@@ -1,0 +1,56 @@
+# HTTP routing for the three public hosts (docs/06-infrastructure.md).
+#
+# Base carries the route SHAPE with placeholder hostnames; overlays patch the
+# real hosts + ingressClassName + TLS:
+#   community.unerror.com   -> web
+#   api.unerror.com         -> api        (path-vs-subdomain is a roadmap open item)
+#   unerror.dev             -> continuwuity, with /.well-known/* -> well-known
+#
+# WebSocket note: the /api/v1/ws upgrade needs a long read timeout on the
+# ingress; overlays set the controller-specific annotation (docs/06).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: unerror
+  labels:
+    app.kubernetes.io/part-of: unerror
+spec:
+  rules:
+    - host: community.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80
+    - host: api.localhost
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+    - host: unerror.localhost
+      http:
+        paths:
+          # .well-known delegation must win over the homeserver catch-all.
+          - path: /.well-known/matrix
+            pathType: Prefix
+            backend:
+              service:
+                name: well-known
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: continuwuity
+                port:
+                  number: 80

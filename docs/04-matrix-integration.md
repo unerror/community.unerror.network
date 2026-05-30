@@ -6,20 +6,19 @@ provisioning, federation, and how forum operations map to Matrix events.
 
 ## Appservice registration
 
-Continuwuity loads an appservice registration YAML. The API and the homeserver
-share two secrets through it.
+The API and the homeserver share two secrets through an appservice registration:
 
 ```yaml
 # infra/continuwuity/appservice-unerror.yaml
 id: unerror-forum
-url: http://unerror-api.svc.cluster.local:8080   # where the HS pushes txns
-as_token: "<APPSERVICE_AS_TOKEN>"   # API authenticates to HS with this
-hs_token: "<APPSERVICE_HS_TOKEN>"   # HS authenticates to API with this
-sender_localpart: unerror           # the appservice's own user, @unerror:unerror.dev
+url: http://api.unerror.svc.cluster.local # where the HS pushes txns
+as_token: "<APPSERVICE_AS_TOKEN>" # API authenticates to HS with this
+hs_token: "<APPSERVICE_HS_TOKEN>" # HS authenticates to API with this
+sender_localpart: unerror # the appservice's own user, @unerror:unerror.dev
 namespaces:
   users:
     - exclusive: true
-      regex: "@.*:unerror.dev"      # the appservice owns all local users
+      regex: "@.*:unerror.dev" # the appservice owns all local users
   aliases:
     - exclusive: true
       regex: "#.*:unerror.dev"
@@ -30,6 +29,23 @@ rate_limited: false
 `exclusive: true` on the user namespace means the appservice is the only thing
 that creates local accounts — which is exactly the auto-provisioning model.
 
+> **How this registration is delivered — Continuwuity is not Synapse.**
+> Continuwuity is Conduit-lineage and does **not** load appservices from a
+> config key or a mounted file. Registration happens at **runtime** via an
+> admin-room command to the server bot account `@conduit:unerror.dev` (the
+> `@conduit` localpart is a Conduit legacy, not `@continuwuity`):
+> send `!admin appservices register` followed by the registration YAML in a
+> fenced code block. Confirm with `!admin appservices list`; remove with
+> `unregister-appservice <id>`. It persists in RocksDB and needs no restart.
+> Reaching the admin room on a fresh homeserver needs `emergency_password` set
+> in the config (log in as `@conduit`) or the server console.
+>
+> **In M1**, the Go backend (or a one-shot bootstrap Job) performs this
+> registration programmatically, substituting the real `as_token`/`hs_token`
+> from the `appservice-tokens` secret. The registration artifact + the exact
+> command live in `infra/continuwuity/` (see its README). Verified against
+> Continuwuity/conduwuit appservice docs, 2026-05.
+
 ### Inbound: the push stream
 
 Continuwuity calls `PUT /_matrix/app/v1/transactions/{txnId}` on the API with a
@@ -38,7 +54,7 @@ batch of events. The API:
 1. Verifies the `hs_token` (bearer / query param).
 2. For each event: `INSERT INTO matrix_events ... ON CONFLICT (event_id) DO NOTHING`.
 3. Runs the projection reducer for newly-inserted events.
-4. Returns `200 {}`. Returning non-2xx makes the HS retry the *same* `txnId` —
+4. Returns `200 {}`. Returning non-2xx makes the HS retry the _same_ `txnId` —
    so ingestion must be idempotent (the `ON CONFLICT` guarantees it).
 
 `txnId` de-duplication is also recorded (`matrix_events.txn_id`) for debugging.
@@ -61,7 +77,7 @@ OIDC auth-code + PKCE against the Continuwuity-fronted IdP. The browser never
 sees a Matrix token (`CLAUDE.md`).
 
 The "existing Matrix user vs. new app user" distinction is **not** a fork in
-*how* someone logs in. It is a fork in what the backend does *after* the OIDC
+_how_ someone logs in. It is a fork in what the backend does _after_ the OIDC
 callback — and that fork is keyed purely on whether a Matrix identity already
 exists for the IdP subject.
 
@@ -92,11 +108,11 @@ user on `unerror.dev`" and "an IdP account" are the same thing. After a valid
 callback the backend has the IdP subject and looks up the corresponding
 `users` row / Matrix account:
 
-| State for this IdP subject | Action |
-|----------------------------|--------|
-| `users` row exists | **returning login** — mint session, done |
+| State for this IdP subject            | Action                                       |
+| ------------------------------------- | -------------------------------------------- |
+| `users` row exists                    | **returning login** — mint session, done     |
 | no `users` row, Matrix account exists | **existing Matrix user** (Case A) — adopt it |
-| no `users` row, no Matrix account | **new app user** (Case B) — provision |
+| no `users` row, no Matrix account     | **new app user** (Case B) — provision        |
 
 ### Case A — existing Matrix user
 
@@ -108,7 +124,7 @@ Instead:
 1. Back-fill the `users` projection row from the homeserver: profile
    (`displayname`, `avatar_url`), `dev.unerror.profile` account data, current
    memberships.
-2. Acquire an access token for the user (see *Token acquisition* below).
+2. Acquire an access token for the user (see _Token acquisition_ below).
 3. If `dev.unerror.profile` is unset, route through the profile-completion
    step; otherwise straight into the app.
 
@@ -137,7 +153,7 @@ No Matrix account yet. The backend provisions one on `unerror.dev`:
 The backend needs a Matrix access token to act as the user. Two mechanisms,
 both covering existing and new users identically:
 
-- **MSC3861 / next-gen auth (preferred):** the OIDC token response *is* the
+- **MSC3861 / next-gen auth (preferred):** the OIDC token response _is_ the
   Matrix credential — the access token from the code exchange is usable
   directly against the client API. No extra step; ready the moment the
   callback completes.
@@ -150,7 +166,7 @@ never reaches the browser.
 
 ### Foreign-homeserver accounts — open decision
 
-A user whose account lives on *another* homeserver (`@bob:matrix.org`) is a
+A user whose account lives on _another_ homeserver (`@bob:matrix.org`) is a
 different problem. The backend cannot custody a `matrix.org` token without
 being an OAuth client of matrix.org's IdP, and the appservice push stream does
 not cover that user's rooms. Under the locked architecture they participate
@@ -160,10 +176,10 @@ two ways:
   client via federation; the reader contract renders their `m.room.message`
   events as posts. They never log into the Unerror web UI.
 - **Take an Unerror identity** — they sign up (Case B), getting
-  `@handle:unerror.dev`, and may *link* their foreign identity as a verified
+  `@handle:unerror.dev`, and may _link_ their foreign identity as a verified
   profile attribute in `dev.unerror.profile`.
 
-True "bring-your-own-homeserver" login — authenticating to the web UI *as*
+True "bring-your-own-homeserver" login — authenticating to the web UI _as_
 `@bob:matrix.org` with the backend driving that foreign account — contradicts
 the backend-mediated, appservice-primary model. Whether to support it is an
 **open product decision** (`07-roadmap.md`); the default answer is no.
@@ -179,22 +195,22 @@ k8s secret).
 
 Per the `CLAUDE.md` schema. Room-per-thread, board-as-space.
 
-| Forum action | Matrix operation |
-|---|---|
-| Create board | Create a space room; set `dev.unerror.board` state, `m.room.name`, `m.room.topic` |
-| Create thread | Create a room; `m.space.parent` → board; `m.space.child` from board; set `dev.unerror.thread` state |
-| Post / reply | `m.room.message`, `msgtype: dev.unerror.post`, `body`+`formatted_body` fallbacks always populated |
-| Reply-to | `m.relates_to.m.in_reply_to` (post-level parent pointer) |
-| Inline quote | `dev.unerror.post.blocks[].type="quote"` with source `event_id` |
-| Edit | `m.replace` with full new message in `m.new_content` |
-| React | `m.reaction` |
-| Delete | redaction |
-| Lock thread | raise `events["m.room.message"]` in `m.room.power_levels` to mod-only |
-| Pin in thread | `m.room.pinned_events` |
-| Pin thread in board | `dev.unerror.board.pins` state on the board space |
-| Archive thread | `dev.unerror.archived` state (NOT `m.room.tombstone`) |
-| Mentions | `m.mentions.user_ids` |
-| Profile | account data `dev.unerror.profile` + `m.room.member` displayname/avatar |
+| Forum action        | Matrix operation                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| Create board        | Create a space room; set `dev.unerror.board` state, `m.room.name`, `m.room.topic`                   |
+| Create thread       | Create a room; `m.space.parent` → board; `m.space.child` from board; set `dev.unerror.thread` state |
+| Post / reply        | `m.room.message`, `msgtype: dev.unerror.post`, `body`+`formatted_body` fallbacks always populated   |
+| Reply-to            | `m.relates_to.m.in_reply_to` (post-level parent pointer)                                            |
+| Inline quote        | `dev.unerror.post.blocks[].type="quote"` with source `event_id`                                     |
+| Edit                | `m.replace` with full new message in `m.new_content`                                                |
+| React               | `m.reaction`                                                                                        |
+| Delete              | redaction                                                                                           |
+| Lock thread         | raise `events["m.room.message"]` in `m.room.power_levels` to mod-only                               |
+| Pin in thread       | `m.room.pinned_events`                                                                              |
+| Pin thread in board | `dev.unerror.board.pins` state on the board space                                                   |
+| Archive thread      | `dev.unerror.archived` state (NOT `m.room.tombstone`)                                               |
+| Mentions            | `m.mentions.user_ids`                                                                               |
+| Profile             | account data `dev.unerror.profile` + `m.room.member` displayname/avatar                             |
 
 The projection engine is the only consumer of these events on the read side —
 it never trusts request input for projected state, only the pushed event.

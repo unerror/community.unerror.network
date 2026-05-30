@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: web (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - name: Prettier check
+        run: npx prettier --check .
+      - name: Build
+        run: npm run build
+
+  api:
+    name: api (Go)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: apps/api/go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: go build ./...
+
+  images:
+    name: image builds
+    runs-on: ubuntu-latest
+    # Validate the Dockerfiles build. Push is deferred until a registry/provider
+    # is chosen (roadmap M0 open items); add login + push then.
+    needs: [web, api]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build web image (runner stage)
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/web
+          target: runner
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build api image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  manifests:
+    name: kustomize render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render all overlays
+        run: |
+          for o in local staging production; do
+            echo "=== $o ==="
+            # local needs its dev secrets to exist for secretGenerator.
+            if [ "$o" = "local" ]; then bash infra/k8s/overlays/local/gen-secrets.sh; fi
+            kubectl kustomize "infra/k8s/overlays/$o" >/dev/null
+          done

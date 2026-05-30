@@ -1,0 +1,19 @@
+# Production Continuwuity config. unerror.dev is the locked production homeserver
+# name (CLAUDE.md, docs). Federation ON; see continuwuity-facts re: the
+# allow_federation + denylist model vs the architecture's allowlist (M6).
+# registration_token / emergency_password come from secrets at deploy time, not here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: continuwuity-config
+data:
+  continuwuity.toml: |
+    [global]
+    server_name = "unerror.dev"
+    address = "0.0.0.0"
+    port = 6167
+    database_backend = "rocksdb"
+    database_path = "/var/lib/continuwuity"
+    allow_federation = true
+    allow_registration = false
+    allow_check_for_updates = false

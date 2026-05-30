@@ -2,7 +2,7 @@
 
 A private community for builders, coders, and tinkerers. Federated, end-to-end encrypted, backed by Matrix.
 
-Unerror reimagines the **old-school web forum** — boards, threads, signatures, post counts, reputation — on top of a modern, real-time, federated substrate. Think phpBB / vBulletin meets Element/Matrix: threaded async discussion *and* live rooms, sharing the same identity, the same federation, the same encryption.
+Unerror reimagines the **old-school web forum** — boards, threads, signatures, post counts, reputation — on top of a modern, real-time, federated substrate. Think phpBB / vBulletin meets Element/Matrix: threaded async discussion _and_ live rooms, sharing the same identity, the same federation, the same encryption.
 
 - Site: `community.unerror.com`
 - Homeserver: `unerror.dev`
@@ -20,12 +20,12 @@ The "old-school" twist surfaces in the UI: monospace substrip showing the homese
 
 ## Stack
 
-| Tier        | What                                                            |
-|-------------|-----------------------------------------------------------------|
-| Frontend    | Next.js 14 (App Router), React 18, plain CSS with design tokens |
-| Backend     | Go (chi, nhooyr/coder websocket, pgx, slog), Postgres           |
-| Homeserver  | Continuwuity (Conduit lineage, single-binary Rust, RocksDB)     |
-| Auth        | OIDC (auth-code + PKCE) against a Continuwuity-fronted IdP      |
+| Tier       | What                                                            |
+| ---------- | --------------------------------------------------------------- |
+| Frontend   | Next.js 14 (App Router), React 18, plain CSS with design tokens |
+| Backend    | Go (chi, nhooyr/coder websocket, pgx, slog), Postgres           |
+| Homeserver | Continuwuity (Conduit lineage, single-binary Rust, RocksDB)     |
+| Auth       | OIDC (auth-code + PKCE) against a Continuwuity-fronted IdP      |
 
 ## Architecture
 
@@ -33,7 +33,7 @@ The "old-school" twist surfaces in the UI: monospace substrip showing the homese
 
 **Appservice sync — not per-user `/sync`.** The Go backend is registered as a Matrix appservice against Continuwuity. One push stream from the homeserver covers every event in our namespace, regardless of how many users exist. Lazy per-user `/sync` runs only when a user has an active WebSocket and only for rooms the appservice isn't in (private federated rooms, DMs). Load is O(active users), not O(registered users), which keeps the system robust to dormant-account abuse.
 
-**Federation: allowlist-with-discovery.** Continuwuity federates with an explicit allowlist of peer homeservers. When a user references or attempts to join a room on an unknown server, it surfaces as a *proposed* peer in the admin Federation view; an admin promotes it (or rejects it) before any S2S traffic flows. Keeps the door open to organic federation growth without leaving the gate wide.
+**Federation: allowlist-with-discovery.** Continuwuity federates with an explicit allowlist of peer homeservers. When a user references or attempts to join a room on an unknown server, it surfaces as a _proposed_ peer in the admin Federation view; an admin promotes it (or rejects it) before any S2S traffic flows. Keeps the door open to organic federation growth without leaving the gate wide.
 
 **Verbatim events + projected forum view.** Every Matrix event we ingest is stored raw in Postgres (audit trail, lets us re-project after a schema change). A separate set of projection tables — boards, threads, posts, memberships, read positions — is maintained from that event log and is what the API actually serves.
 
@@ -43,23 +43,34 @@ UI is scaffolded; backend and homeserver wiring are pending. Everything user-vis
 
 ## Getting started
 
+The frontend on its own (fixtures, no backend):
+
 ```bash
+cd apps/web
 npm install
 npm run dev
 ```
 
-That's the whole story while the rest is mocked. As the Go backend and Continuwuity infra land, this section grows.
+Or the full local stack (web + api + Continuwuity + Postgres) on OrbStack's
+built-in Kubernetes via Tilt:
 
-## Repo layout (planned)
+```bash
+tilt up        # from the repo root; brings up the local overlay
+```
 
-Currently web-only at the repo root. Structure as the backend lands:
+That's the whole story while the rest is mocked. As the Go backend and Continuwuity infra fill in, this section grows.
+
+## Repo layout
 
 ```
 apps/
-  web/        this Next.js app
-  api/        Go backend
-infra/        Continuwuity config, compose/k8s manifests, migrations
+  web/        this Next.js app (moved here from the repo root in M0)
+  api/        Go backend (M0: /healthz stub; real backend lands in M1)
+infra/        Continuwuity config + Kustomize k8s manifests (base + overlays)
+Tiltfile      local dev loop on OrbStack Kubernetes
 ```
+
+See `docs/` for the full build plan (`docs/07-roadmap.md` sequences M0–M7).
 
 ## License
 

@@ -1,0 +1,50 @@
+# Unerror appservice registration.
+#
+# ⚠ NOT a Kubernetes manifest and NOT mounted into the homeserver. Continuwuity
+# (Conduit lineage) does NOT load appservices from a file or config key — it
+# registers them at RUNTIME via the admin-room command, sent to @conduit:<server>:
+#
+#     !admin appservices register
+#     ```
+#     <the contents of this file>
+#     ```
+#
+# Verify with `!admin appservices list`; remove with `unregister-appservice <id>`.
+# Registration persists in RocksDB; no homeserver restart needed.
+#
+# STATUS: INACTIVE in M0 — `url` points at the api Service, but the M0 api is a
+# /healthz stub with no /_matrix/app/v1/transactions handler. The Go backend (or
+# a bootstrap Job) delivers this registration in M1, when that handler exists.
+# See docs/04-matrix-integration.md (corrected note) and CLAUDE.md.
+#
+# The as_token/hs_token below are PLACEHOLDERS. Real values come from the
+# `appservice-tokens` secret (APPSERVICE_AS_TOKEN / APPSERVICE_HS_TOKEN); the
+# backend substitutes them when it registers. NEVER commit real tokens here.
+
+id: unerror-forum
+
+# Where the homeserver PUSHES transactions (PUT /_matrix/app/v1/transactions/{txnId}).
+# Cluster-internal Service DNS; never publicly exposed.
+url: http://api.unerror.svc.cluster.local
+
+# API -> HS auth. HS -> API auth. Both are secrets; placeholders here.
+as_token: "REPLACE_FROM_SECRET_APPSERVICE_AS_TOKEN"
+hs_token: "REPLACE_FROM_SECRET_APPSERVICE_HS_TOKEN"
+
+# The appservice's own user, @unerror:<server>.
+sender_localpart: unerror
+
+namespaces:
+  users:
+    # exclusive: the appservice is the ONLY thing that creates local users —
+    # this is what enables the auto-provisioning model (docs/04, CLAUDE.md).
+    # NOTE: regex is server-name-specific; staging/production substitute the
+    # real server_name (e.g. @.*:unerror.dev) at delivery time.
+    - exclusive: true
+      regex: "@.*:unerror.localhost"
+  aliases:
+    - exclusive: true
+      regex: "#.*:unerror.localhost"
+  rooms: []
+
+rate_limited: false

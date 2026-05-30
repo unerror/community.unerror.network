@@ -1,0 +1,38 @@
+# Continuwuity homeserver config (docs/06-infrastructure.md).
+#
+# Loaded via CONTINUWUITY_CONFIG=/etc/continuwuity.toml (see continuwuity.yaml).
+# Base carries LOCAL-safe values so `kubectl apply -k base` boots on OrbStack.
+# staging/production overlays override server_name + allow_federation (and set a
+# registration_token / emergency_password via secret).
+#
+# NOTE: appservices are NOT configured here. Continuwuity (Conduit lineage)
+# registers appservices at RUNTIME via the admin-room command
+# `!admin appservices register` to @conduit:<server> — not from a config key or
+# mounted file. The registration artifact lives at
+# infra/continuwuity/appservice-unerror.yaml and is delivered by the backend in
+# M1. See that file's README and docs/04-matrix-integration.md.
+
+[global]
+# Identity + federation name. Overlays override this for staging/production.
+server_name = "unerror.localhost"
+
+# Bind on all interfaces inside the container; the Service/Ingress front it.
+address = "0.0.0.0"
+port = 6167
+
+# RocksDB data dir; backed by the StatefulSet PVC.
+database_backend = "rocksdb"
+database_path = "/var/lib/continuwuity"
+
+# Local is a throwaway homeserver: federation OFF (architecture is
+# allowlist-with-discovery; federation is enabled + restricted only in
+# staging/production). Keeping it off locally keeps the dev HS off the network.
+allow_federation = false
+
+# Registration closed by default (safe boot, no secret needed). To create a
+# local test user, either set a registration_token here (DEV-ONLY) and flip this
+# to true, or set emergency_password to log into @conduit and use admin commands.
+allow_registration = false
+
+# Don't phone home from dev clusters.
+allow_check_for_updates = false

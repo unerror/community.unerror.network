@@ -1,0 +1,96 @@
+# Continuwuity Matrix homeserver (docs/01-architecture.md, docs/06-infrastructure.md).
+#
+# StatefulSet, single replica, RocksDB on a PVC — single-writer, never run >1.
+# Image verified 2026-05-29: forgejo.ellis.link/continuwuation/continuwuity
+# (Forgejo registry, not Docker Hub). Default listen port 6167.
+#
+# The continuwuity-config ConfigMap is built by configMapGenerator in
+# kustomization.yaml from continuwuity.toml (so config changes roll the pod).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: continuwuity
+  labels:
+    app.kubernetes.io/name: continuwuity
+    app.kubernetes.io/part-of: unerror
+spec:
+  serviceName: continuwuity
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: continuwuity
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: continuwuity
+        app.kubernetes.io/part-of: unerror
+    spec:
+      # CRITICAL: k8s injects Docker-style service-link env vars for every
+      # Service ({SVCNAME}_PORT=tcp://ip:port). The Service is named
+      # `continuwuity`, so without this k8s sets CONTINUWUITY_PORT=tcp://...:80 —
+      # and Continuwuity greedily parses every CONTINUWUITY_* var, failing to
+      # boot ("enum Either for key PORT"). Disabling service links stops it.
+      enableServiceLinks: false
+      # NOTE: no runAsNonRoot/readOnlyRootFilesystem here yet — the upstream
+      # image's runtime user isn't verified. Harden once confirmed (follow-up).
+      containers:
+        - name: continuwuity
+          image: forgejo.ellis.link/continuwuation/continuwuity:latest
+          ports:
+            - name: matrix
+              containerPort: 6167
+          env:
+            - name: CONTINUWUITY_CONFIG
+              value: /etc/continuwuity.toml
+          volumeMounts:
+            - name: config
+              mountPath: /etc/continuwuity.toml
+              subPath: continuwuity.toml
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/continuwuity
+          readinessProbe:
+            httpGet:
+              # Unauthenticated, always-200 on a healthy HS.
+              path: /_matrix/client/versions
+              port: matrix
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: matrix
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: config
+          configMap:
+            name: continuwuity-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: continuwuity
+  labels:
+    app.kubernetes.io/name: continuwuity
+    app.kubernetes.io/part-of: unerror
+spec:
+  selector:
+    app.kubernetes.io/name: continuwuity
+  ports:
+    - name: http
+      port: 80
+      targetPort: matrix
